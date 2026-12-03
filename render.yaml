@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: waste-to-world-test
+    runtime: docker
+    plan: free
+    healthCheckPath: /api/health
+    envVars:
+      - key: W2W_SUPABASE_URL
+        sync: false
+      - key: W2W_SUPABASE_PUBLISHABLE_KEY
+        sync: false
