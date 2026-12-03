@@ -266,7 +266,7 @@ export const useGame = create<Store>((set, get) => ({
         const cloudAccount=current.cloud?await current.cloud.account():undefined;
         const session:AuthSession|null=cloudAccount?
          (cloudAccount.isGuest?{type:'guest',guestId:cloudAccount.id,displayName:'Guest',avatar:0}:
-          {type:'account',username:cloudAccount.id,displayName:'Online player',avatar:0}):
+          {type:'account',username:cloudAccount.username??cloudAccount.id,displayName:cloudAccount.username??'Online player',avatar:0}):
          (hydrated.account?demoSessionFor(hydrated.account.username,statsFromState(hydrated)):local?.type==='guest'?local:null);
         if (result.state.language !== languagePref) {
           void api('preferences', { language: languagePref }).catch(() => undefined);

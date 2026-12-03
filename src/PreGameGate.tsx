@@ -388,15 +388,43 @@ export default function PreGameGate() {
     {error&&<button className="outline" onClick={()=>void start()}>{t('Try again','ลองอีกครั้ง')}</button>}
   </section>;
 
-  if(mode==='cloud-sandbox')return <section className="room narrow local-account-panel">
-    <LanguageFlagToggle language={lang} onChange={setLanguage}/>
-    <h1>Waste to World</h1>
-    <CloudAccount language={lang} onChanged={start} loginOnly/>
-    <button className="outline" disabled={busy} onClick={()=>enterGuest()}>{t('Play as Guest','เล่นแบบ Guest')}</button>
-    {error&&<p role="alert">{error==='GUEST_SIGNUP_DISABLED'
-      ?t('Guest sign-in is disabled on this Supabase project.','โปรเจกต์นี้ยังไม่เปิด Guest')
-      :t('Could not open your online save. Try again.','เปิดเซฟออนไลน์ไม่ได้ ลองอีกครั้ง')}</p>}
-  </section>;
+  if(mode==='cloud-sandbox')return (
+    <div className="pregame-shell auth-shell" data-testid="auth-gate-screen">
+      <header className="pregame-topbar">
+        <div className="pregame-brand">
+          <img src="/assets/elephant_avatar.png" alt="CMU Baby Elephant" className="pregame-brand-avatar" />
+          <div>
+            <strong>CMU Waste to World</strong>
+            <small>{t('Chiang Mai University Eco Game', 'เกมคัดแยกขยะสร้างเมือง มช.')}</small>
+          </div>
+        </div>
+        <LanguageFlagToggle language={lang} onChange={setLanguage}/>
+      </header>
+
+      <main className="auth-hero-layout">
+        <section className="auth-splash-card" aria-label={t('CMU Waste to World Mascot', 'มาสคอตน้องช้าง มช.')}>
+          <img src="/assets/splash_bg_elephant.png"
+            alt={t('CMU Baby Elephant in Chiang Mai meadow', 'น้องช้าง มช. หน้าดอยสุเทพ')}
+            className="auth-splash-image" />
+          <div className="auth-splash-overlay">
+            <span className="cozy-pill purple"><Sparkles size={14} aria-hidden="true" />CMU Eco Campus</span>
+            <h1 className="auth-splash-title">CM Waste to World</h1>
+            <p className="auth-splash-subtitle">
+              {t('Sort waste accurately, earn EP, and grow our cozy Chiang Mai island!',
+                'ทิ้งขยะให้ถูกที่ สะสม EP สร้างเมืองให้น่าอยู่ไปด้วยกัน!')}
+            </p>
+          </div>
+        </section>
+
+        <section className="pregame-card auth-form-card cloud-auth-card">
+          <CloudAccount language={lang} onChanged={start} loginOnly onGuest={()=>enterGuest()}/>
+          {error&&<div className="cozy-alert error" role="alert">{error==='GUEST_SIGNUP_DISABLED'
+            ?t('Guest sign-in is disabled on this Supabase project.','โปรเจกต์นี้ยังไม่เปิด Guest')
+            :t('Could not open your online save. Try again.','เปิดเซฟออนไลน์ไม่ได้ ลองอีกครั้ง')}</div>}
+        </section>
+      </main>
+    </div>
+  );
 
   // ==================== STEP 3: PRE-GAME ENTRY GATE (LOGIN / REGISTER / GUEST) ====================
   return (

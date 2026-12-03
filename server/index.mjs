@@ -14,6 +14,8 @@ import { createDemoSocial } from './demo-social.mjs';
 import { isAppearance } from '../shared/appearance.mjs';
 import { wasteItemCode } from '../shared/waste-items.mjs';
 import { createDemoAccounts } from './demo-accounts.mjs';
+import { createClient } from '@supabase/supabase-js';
+import { createCloudUsernameAuth } from './cloud-username-auth.mjs';
 
 const baseDir = fileURLToPath(new URL('../',import.meta.url));
 const mime = {'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.svg':'image/svg+xml','.png':'image/png','.webp':'image/webp','.jpg':'image/jpeg','.woff2':'font/woff2','.wav':'audio/wav','.mp3':'audio/mpeg','.ogg':'audio/ogg'};
@@ -105,7 +107,7 @@ function awardScan(state,points) {
   return awardedEp;
 }
 
-export function createGameServer({dbPath=':memory:',staticDir,allowedOrigins=[],cloudConfig=null,verification=null,geminiDemo=null,randomInt:draw=randomInt,credentialClock} = {}) {
+export function createGameServer({dbPath=':memory:',staticDir,allowedOrigins=[],cloudConfig=null,verification=null,usernameAuth=null,geminiDemo=null,randomInt:draw=randomInt,credentialClock} = {}) {
   if (dbPath !== ':memory:') mkdirSync(dirname(resolve(dbPath)),{recursive:true});
   const db=new DatabaseSync(dbPath);
   db.exec('PRAGMA foreign_keys=ON; PRAGMA busy_timeout=3000; PRAGMA journal_mode=WAL;');
@@ -265,6 +267,26 @@ export function createGameServer({dbPath=':memory:',staticDir,allowedOrigins=[],
       });
       if(path==='/api/health'&&req.method==='GET')return send(res,200,{ok:true});
       if (cloudConfig) {
+        if(path==='/api/auth/username'&&req.method==='POST'&&usernameAuth){
+          const originHeader=req.headers.origin;
+          if(originHeader){
+            const origin=new URL(originHeader);
+            const sameOrigin=origin.host===req.headers.host&&origin.protocol==='https:';
+            if(!sameOrigin&&!allowedOrigins.includes(origin.origin))fail('INVALID_ORIGIN',403);
+          }
+          const body=await requestBody(req);
+          try{
+            const result=await usernameAuth.authenticate({
+              action:body.action,username:body.username,password:body.password,
+              accessToken:(req.headers.authorization??'').match(/^Bearer\s+(.+)$/i)?.[1],
+              rateLimitKey:req.headers['x-forwarded-for']?.split(',')[0]?.trim()??req.socket.remoteAddress??'unknown',
+            });
+            return send(res,200,result);
+          }catch(error){
+            if(Number.isInteger(error?.status))return send(res,error.status,{error:error.message});
+            throw error;
+          }
+        }
         if(path==='/api/verification'&&req.method==='POST'&&verification){
           const {status,...result}=await verification.handler(req);
           return send(res,status,result);
@@ -387,6 +409,7 @@ if (process.argv[1] && resolve(process.argv[1])===fileURLToPath(import.meta.url)
   const port=stagedDemo?4181:Number(process.env.W2W_PORT ?? process.env.PORT ?? (cloud?4180:4173));
   let cloudConfig=null;
   let verification=null;
+  let usernameAuth=null;
   let geminiDemo=null;
   if(stagedDemo){
     const key=process.env.GEMINI_API_KEY?.trim();
@@ -403,6 +426,11 @@ if (process.argv[1] && resolve(process.argv[1])===fileURLToPath(import.meta.url)
       throw new Error('Cloud sandbox requires a separate port, an HTTPS Supabase origin and a publishable key.');
     }
     cloudConfig={mode:'cloud-sandbox',url:url.origin,publishableKey};
+    const serverKey=process.env.W2W_SUPABASE_SERVER_KEY;
+    if(serverKey){
+      usernameAuth=createCloudUsernameAuth({createClient,url:url.origin,publishableKey,serverKey});
+      cloudConfig.usernameAuthEnabled=true;
+    }
     if(process.env.W2W_ENABLE_REAL_VERIFICATION==='1'){
       const {W2W_SUPABASE_SERVER_KEY:serviceKey,OPENROUTER_API_KEY:routerKey,GEMINI_API_KEY:geminiKey,
         W2W_OPENROUTER_PROVIDER:provider,W2W_OPENROUTER_MODEL:model,W2W_FFMPEG_PATH:binary}=process.env;
@@ -416,6 +444,6 @@ if (process.argv[1] && resolve(process.argv[1])===fileURLToPath(import.meta.url)
     }
   }
   const dbPath=stagedDemo?resolve(baseDir,'data/gemini-demo.sqlite'):cloud?':memory:':process.env.W2W_DB_PATH ?? resolve(baseDir,'data/demo.sqlite');
-  const server=createGameServer({dbPath,staticDir:resolve(baseDir,'dist'),cloudConfig,verification,geminiDemo,allowedOrigins:process.env.W2W_DEV_ORIGIN?[process.env.W2W_DEV_ORIGIN]:[]});
+  const server=createGameServer({dbPath,staticDir:resolve(baseDir,'dist'),cloudConfig,verification,usernameAuth,geminiDemo,allowedOrigins:process.env.W2W_DEV_ORIGIN?[process.env.W2W_DEV_ORIGIN]:[]});
   server.listen(port,host,()=>console.log('Waste to World '+(stagedDemo?'Gemini Demo':cloud?'Cloud':'Demo')+': http://'+host+':'+port));
 }

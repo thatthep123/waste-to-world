@@ -37,6 +37,14 @@ export function connectCloud(url:string,publishableKey:string) {
    const {data,error}=await db.rpc(endpoint,args);
    if(error)throw new Error(error.code==='P0001'?error.message:error.code==='PGRST202'?'FEATURE_PENDING':'CLOUD_UNAVAILABLE');
    if(!data)throw new Error('CLOUD_UNAVAILABLE');
+   if(path==='bootstrap'){
+    const {data:userData,error:userError}=await db.auth.getUser();
+    const username=userData.user?.app_metadata?.username;
+    if(!userError&&userData.user&&!userData.user.is_anonymous&&typeof username==='string'){
+     const {error:profileError}=await db.rpc('w2w_set_username',{requested_username:username});
+     if(profileError&&profileError.code!=='PGRST202')throw new Error(profileError.code==='P0001'?profileError.message:'CLOUD_UNAVAILABLE');
+    }
+   }
    return path==='spin'?data as GameResult:{state:data as GameState};
   },
   async impact(){
@@ -63,7 +71,22 @@ export function connectCloud(url:string,publishableKey:string) {
   async account(){
    const {data,error}=await db.auth.getUser();
    if(error||!data.user)throw new Error('AUTH_REQUIRED');
-   return {id:data.user.id,isGuest:data.user.is_anonymous!==false,verified:!!data.user.email_confirmed_at};
+   return {id:data.user.id,username:typeof data.user.app_metadata?.username==='string'?data.user.app_metadata.username:undefined,
+    isGuest:data.user.is_anonymous!==false,verified:!!data.user.email_confirmed_at};
+  },
+  async usernameAuth(action:'login'|'register',username:string,password:string){
+   const {data:sessionData}=await db.auth.getSession();
+   const response=await fetch('/api/auth/username',{method:'POST',headers:{'Content-Type':'application/json',
+    ...(sessionData.session?.access_token?{Authorization:'Bearer '+sessionData.session.access_token}:{})},
+    body:JSON.stringify({action,username,password})});
+   const result=await response.json().catch(()=>null);
+   if(!response.ok||typeof result?.session?.access_token!=='string'||typeof result?.session?.refresh_token!=='string')
+    throw new Error(result?.error??'AUTH_UNAVAILABLE');
+   return {session:{access_token:result.session.access_token,refresh_token:result.session.refresh_token},username:String(result.username??username)};
+  },
+  async setSession(session:{access_token:string;refresh_token:string}){
+   const {error}=await db.auth.setSession(session);
+   if(error)throw new Error('AUTH_UNAVAILABLE');
   },
   async hasSession(){
    const {data,error}=await db.auth.getSession();

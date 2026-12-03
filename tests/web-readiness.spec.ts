@@ -36,21 +36,21 @@ test('Demo register and sign-in share the server identity used by Scan',async({p
  expect((await (await page.request.get('/api/state')).json()).state.account.username).toBe(username);
 });
 
-test('Online entry uses Supabase for sign-in and registration',async({page,baseURL})=>{
+test('Online entry uses username and password without collecting email',async({page,baseURL})=>{
  await page.addInitScript(()=>localStorage.setItem('w2w_accounts_v1',JSON.stringify([
   {username:'old-demo-account',password:'fixture-plaintext'}
  ])));
- const messages:boolean[]=[];
  const local=await page.request.post('/api/bootstrap',{data:{}});
  const {state}=await local.json();
  const id='00000000-0000-0000-0000-000000000131';
- const user={id,email:'fixture@example.invalid',is_anonymous:false,email_confirmed_at:'2026-12-03T00:00:00Z'};
+ const user={id,email:'private-alias@accounts.waste-to-world.invalid',is_anonymous:false,email_confirmed_at:'2026-12-03T00:00:00Z',app_metadata:{username:'web_test_user'}};
  const future=Math.floor(Date.now()/1000)+3600;
  const token='eyJhbGciOiJIUzI1NiJ9.'+Buffer.from(JSON.stringify({sub:id,exp:future})).toString('base64url')+'.fixture';
- await page.route('**/api/runtime',route=>route.fulfill({json:{mode:'cloud-sandbox',url:baseURL,publishableKey:'fixture',verificationEnabled:true,verificationProvider:'gemini'}}));
- await page.route(/\/auth\/v1\/otp(?:\?|$)/,route=>{
-  messages.push(route.request().postDataJSON().create_user);
-  return route.fulfill({json:{}});
+ await page.route('**/api/runtime',route=>route.fulfill({json:{mode:'cloud-sandbox',url:baseURL,publishableKey:'fixture',usernameAuthEnabled:true,verificationEnabled:true,verificationProvider:'gemini'}}));
+ let submitted:Record<string,unknown>|undefined;
+ await page.route('**/api/auth/username',route=>{
+  submitted=route.request().postDataJSON();
+  return route.fulfill({json:{username:'web_test_user',session:{access_token:token,refresh_token:'fixture-refresh'}}});
  });
  await page.route('**/auth/v1/signup',route=>route.fulfill({status:422,json:{
   msg:'Anonymous sign-ins are disabled',error_code:'anonymous_provider_disabled'
@@ -71,21 +71,17 @@ test('Online entry uses Supabase for sign-in and registration',async({page,baseU
  await page.goto('/');
  await page.getByTestId('consent-accept-btn').click();
  await page.getByTestId('camera-continue-nocam-btn').click();
- await expect(page.getByRole('heading',{name:'Sign into existing account'})).toBeVisible();
- await expect(page.locator('input[type=password]')).toHaveCount(0);
+ await expect(page.getByRole('heading',{name:'Welcome back!'})).toBeVisible();
+ await expect(page.getByLabel('Username',{exact:true})).toBeVisible();
+ await expect(page.getByLabel('Password (at least 8 characters)',{exact:true})).toBeVisible();
+ await expect(page.getByLabel('Email',{exact:true})).toHaveCount(0);
  await expect.poll(()=>page.evaluate(()=>localStorage.getItem('w2w_accounts_v1'))).not.toContain('fixture-plaintext');
- await page.getByRole('button',{name:'Play as Guest',exact:true}).click();
- await expect(page.getByRole('alert')).toContainText('Guest sign-in is disabled');
- await page.getByLabel('Email',{exact:true}).fill('fixture@example.invalid');
- await page.getByRole('button',{name:'Send verification email'}).click();
- await expect(page.getByLabel('Confirmation code')).toBeVisible();
- await page.getByRole('button',{name:'Register',exact:true}).click();
- await page.getByRole('button',{name:'Send verification email'}).click();
- await expect(page.getByLabel('Confirmation code')).toBeVisible();
- expect(messages).toEqual([false,true]);
- await page.getByLabel('Confirmation code').fill('123456');
- await page.getByRole('button',{name:'Verify code'}).click();
+ await page.getByRole('tab',{name:'Register',exact:true}).click();
+ await page.getByLabel('Username',{exact:true}).fill('web_test_user');
+ await page.getByLabel('Password (at least 8 characters)',{exact:true}).fill('test-password-only');
+ await page.getByRole('button',{name:'Create account',exact:true}).click();
  await expect(page.getByTestId('world-screen')).toBeVisible();
+ expect(submitted).toEqual({action:'register',username:'web_test_user',password:'test-password-only'});
  await page.getByTestId('nav-scan').click();
  await page.getByRole('button',{name:'My waste history',exact:true}).click();
  await expect(page.getByText('Plastic bottle',{exact:true})).toBeVisible();

@@ -306,7 +306,7 @@ test('guest spins, places a newly earned card, and reloads the world',async({pag
 
 test('Cloud startup explains disabled Guest and still offers existing-account sign-in',async({page,baseURL})=>{
  await page.route('**/api/runtime',route=>route.fulfill({json:{
-  mode:'cloud-sandbox',url:baseURL,publishableKey:'fixture-publishable'
+  mode:'cloud-sandbox',url:baseURL,publishableKey:'fixture-publishable',usernameAuthEnabled:false
  }}));
  await page.route('**/auth/v1/signup',route=>route.fulfill({status:422,json:{
   msg:'Anonymous sign-ins are disabled',error_code:'anonymous_provider_disabled'
@@ -314,8 +314,8 @@ test('Cloud startup explains disabled Guest and still offers existing-account si
  await page.goto('/');
  await page.getByRole('button',{name:'Play as Guest',exact:true}).click();
  await expect(page.getByRole('alert')).toContainText('Guest sign-in is disabled');
- await expect(page.getByRole('heading',{name:'Sign into existing account'})).toBeVisible();
- await expect(page.getByRole('button',{name:'Send verification email'})).toBeEnabled();
+ await expect(page.getByRole('heading',{name:'Welcome back!'})).toBeVisible();
+ await expect(page.getByRole('button',{name:'Sign in & Enter World'})).toBeDisabled();
 });
 
 async function useSyntheticCamera(page:Page){
