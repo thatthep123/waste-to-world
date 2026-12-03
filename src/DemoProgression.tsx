@@ -1,10 +1,11 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Bell, Check, ClipboardList, Coins } from 'lucide-react';
 import type { GameState, Language, QuestId } from './catalog';
 import { useGame } from './store';
 import { DemoMilestones } from './DemoFeatures';
 import { landmarks } from '../shared/demo-features.mjs';
 import { playSound } from './soundManager';
+import { runtime } from './runtime';
 
 const questLabels:Record<QuestId,[string,string]>={
  spin:['Spin the Eco Wheel once','หมุนวงล้อรักษ์โลก 1 ครั้ง'],
@@ -14,15 +15,27 @@ const questLabels:Record<QuestId,[string,string]>={
 };
 const label=(id:QuestId,language:Language)=>questLabels[id][language==='th'?1:0];
 
-export function DailyQuests({game}:{game:GameState}){
+export function DailyQuests({game,cloud=false}:{game:GameState;cloud?:boolean}){
  const {busy,submit}=useGame();
+ const [scanQuestEnabled,setScanQuestEnabled]=useState(false);
  const daily=game.dailyQuests;
  const th=game.language==='th';
+ useEffect(()=>{
+  if(!cloud)return;
+  let active=true;
+  void runtime().then(async current=>{
+   if(!current.cloud||!current.verificationEnabled)return;
+   const account=await current.cloud.account();
+   if(active)setScanQuestEnabled(!account.isGuest&&account.verified);
+  }).catch(()=>undefined);
+  return()=>{active=false};
+ },[cloud]);
  if(!daily)return null;
+ const entries=daily.entries.filter(quest=>!cloud||quest.id!==(scanQuestEnabled?'restore':'scan'));
  return <section className="room narrow">
-  <div className="room-heading"><div className="section-caption"><ClipboardList size={16}/>{th?'โหมดทดสอบ':'Demo mode'}</div>
+  <div className="room-heading"><div className="section-caption"><ClipboardList size={16}/>{cloud?'Cloud Sandbox':th?'โหมดทดสอบ':'Demo mode'}</div>
    <h1>{th?'เควสต์รายวัน':'Daily quests'}</h1></div>
-  <ul className="progression-list">{daily.entries.map(quest=>{
+  <ul className="progression-list">{entries.map(quest=>{
    const title=label(quest.id,game.language);
    return <li className="progression-row" key={quest.id}>
     <div><strong>{title}</strong>
@@ -39,7 +52,7 @@ export function DailyQuests({game}:{game:GameState}){
    </li>;
   })}</ul>
   <p className="muted quest-reset">{th?'เควสต์รีเซ็ตตอนเที่ยงคืนเวลาไทย':'Quests reset at midnight Thailand time.'}</p>
-  <DemoMilestones game={game}/>
+  <DemoMilestones game={game} cloud={cloud}/>
  </section>;
 }
 

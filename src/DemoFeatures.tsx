@@ -8,7 +8,7 @@ import { ModelPreviewButton } from './CardPreview';
 import type { OpenPreview } from './CardPreview';
 import { playSound } from './soundManager';
 
-export function DemoCardActions({game,onPreview}:{game:GameState;onPreview:OpenPreview}){
+export function DemoCardActions({game,onPreview,cloud=false}:{game:GameState;onPreview:OpenPreview;cloud?:boolean}){
  const {busy,submit}=useGame();
  const [selected,setSelected]=useState('');
  const th=game.language==='th';
@@ -18,7 +18,7 @@ export function DemoCardActions({game,onPreview}:{game:GameState;onPreview:OpenP
  return <div className="feature-grid">
   <section className="feature-panel">
    <h2><ShoppingBag size={20}/>{th?'ร้านการ์ด':'Card shop'}</h2>
-   <p className="muted">{th?'ราคาในโหมด Demo':'Demo prices'}</p>
+   <p className="muted">{th?(cloud?'ราคาใน Cloud Sandbox':'ราคาในโหมด Demo'):(cloud?'Cloud Sandbox prices':'Demo prices')}</p>
    <ul className="progression-list">{demoShop.map(item=><li key={item.id} className="progression-row">
     <div><strong>{cardName(item.id as CardId,game.language)}</strong></div>
     <ModelPreviewButton id={item.id as CardId} language={game.language} onOpen={trigger=>onPreview({cardId:item.id as CardId,level:1,rotation:0},trigger)}/>
@@ -28,7 +28,7 @@ export function DemoCardActions({game,onPreview}:{game:GameState;onPreview:OpenP
   </section>
   <section className="feature-panel">
    <h2><Hammer size={20}/>{th?'อัปเกรดการ์ด':'Upgrade cards'}</h2>
-   <p className="muted">{th?'ปลดล็อกเมื่อโลกถึงเลเวล 2 ค้อนใช้แทนการ์ดซ้ำได้ใน Demo':'Unlocked at world level 2. A hammer replaces duplicate cards in Demo.'}</p>
+   <p className="muted">{th?'ปลดล็อกเมื่อโลกถึงเลเวล 2 ค้อนใช้แทนการ์ดซ้ำได้':'Unlocked at world level 2. A hammer replaces duplicate cards.'}</p>
    <label className="form-field">{th?'เลือกการ์ด':'Choose a card'}
     <select value={card?.instanceId??''} onChange={event=>setSelected(event.target.value)}>
      <option value="">{th?'เลือกการ์ด':'Choose a card'}</option>
@@ -47,7 +47,7 @@ export function DemoCardActions({game,onPreview}:{game:GameState;onPreview:OpenP
  </div>;
 }
 
-export function DemoMilestones({game}:{game:GameState}){
+export function DemoMilestones({game,cloud=false}:{game:GameState;cloud?:boolean}){
  const {busy,submit,navigate}=useGame();
  const th=game.language==='th';
  const features=game.features;
@@ -63,7 +63,7 @@ export function DemoMilestones({game}:{game:GameState}){
   {(['world','travel','badge'] as const).map(group=><section key={group} className="feature-panel">
    <h2>{group==='badge'?<Award size={20}/>:group==='world'?<Sprout size={20}/>:<Landmark size={20}/>}
     {group==='badge'?(th?'ความสำเร็จ':'Achievements'):group==='world'?(th?'เควสต์โลก':'World quests'):(th?'เควสต์ท่องเที่ยว':'Travel quests')}</h2>
-   <ul className="progression-list">{milestones.filter(quest=>quest.group===group).map(quest=>{
+   <ul className="progression-list">{milestones.filter(quest=>quest.group===group&&(!cloud||quest.id!=='explorer')).map(quest=>{
     const progress=features.milestones.find(item=>item.id===quest.id);
     if(!progress)return null;
     return <li key={quest.id} className="progression-row">
@@ -78,14 +78,14 @@ export function DemoMilestones({game}:{game:GameState}){
  </div>;
 }
 
-export function DemoTravel({game}:{game:GameState}){
+export function DemoTravel({game,cloud=false}:{game:GameState;cloud?:boolean}){
  const {busy,submit,navigate}=useGame();
  const th=game.language==='th';
  const stamps=game.features?.stamps??{};
  const format=new Intl.DateTimeFormat(th?'th-TH':'en-GB',{dateStyle:'medium',timeZone:'Asia/Bangkok'});
  return <section className="room">
   <div className="room-heading"><h1>{th?'สมุดเดินทางเชียงใหม่':'Chiang Mai passport'}</h1></div>
-  <p className="muted">{th?'Demo ใช้สถานการณ์จัดฉากสำหรับปลดตรา ระบบจะไม่ขอตำแหน่งหรือเพิ่มแต้มจากการสแกน':'Demo uses staged visits to unlock stamps. Your location and scan EP are unaffected.'}</p>
+  <p className="muted">{cloud?(th?'การเยือนใน Sandbox เป็นการจำลองตาม Demo ไม่ตรวจ GPS และไม่กระทบ EP':'Sandbox visits are staged Demo actions. GPS is not checked and scan EP is unaffected.'):(th?'Demo ใช้สถานการณ์จัดฉากสำหรับปลดตรา ระบบจะไม่ขอตำแหน่งหรือเพิ่มแต้มจากการสแกน':'Demo uses staged visits to unlock stamps. Your location and scan EP are unaffected.')}</p>
   <div className="feature-grid">{landmarks.map(place=><article className="feature-panel destination" data-stamped={!!stamps[place.id]} key={place.id}>
    <span className="location-stamp"><Landmark size={26}/></span>
    <h2>{th?place.th:place.en}</h2>

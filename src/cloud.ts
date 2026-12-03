@@ -10,6 +10,22 @@ export function connectCloud(url:string,publishableKey:string) {
  const db=createClient(url,publishableKey,{auth:{storageKey:'w2w-cloud-sandbox-v1:'+new URL(url).host}});
  return {
   async game(path:string,input:Data={}):Promise<GameResult>{
+   const featureRoutes:Record<string,{rpc:string;args:Data}>={
+    'demo/shop':{rpc:'w2w_shop',args:{idempotency:input.requestId,card_id:input.cardId}},
+    'demo/upgrade':{rpc:'w2w_upgrade',args:{idempotency:input.requestId,instance_id:input.instanceId,use_hammer:input.hammer}},
+    'demo/login/claim':{rpc:'w2w_login_claim',args:{idempotency:input.requestId}},
+    'demo/milestones/claim':{rpc:'w2w_milestone_claim',args:{idempotency:input.requestId,milestone_id:input.id}},
+    'demo/quests/claim':{rpc:'w2w_quest_claim',args:{idempotency:input.requestId,quest_id:input.quest,quest_date:input.date}},
+    'demo/travel/visit':{rpc:'w2w_travel_visit',args:{idempotency:input.requestId,place:input.place}},
+    'demo/notifications/read':{rpc:'w2w_notifications_read',args:{notification_id:input.id??null}}
+   };
+   const feature=featureRoutes[path];
+   if(feature){
+    const {data,error}=await db.rpc(feature.rpc,feature.args);
+    if(error)throw new Error(error.code==='P0001'?error.message:error.code==='PGRST202'?'FEATURE_PENDING':'CLOUD_UNAVAILABLE');
+    if(!data)throw new Error('CLOUD_UNAVAILABLE');
+    return {state:data as GameState};
+   }
    if (!['bootstrap','state','world','preferences','spin'].includes(path)) throw new Error('FEATURE_PENDING');
    if (path==='bootstrap') await ensureSession(db);
    let endpoint='w2w_'+path;
@@ -19,7 +35,11 @@ export function connectCloud(url:string,publishableKey:string) {
      args={idempotency:input.requestId};
      break;
     case 'world': {
-     if(input.action==='expand')throw new Error('FEATURE_PENDING');
+     if(input.action==='expand'){
+      endpoint='w2w_expand';
+      args={idempotency:input.requestId,expected_revision:input.revision};
+      break;
+     }
      if(input.action==='customize'){
       endpoint='w2w_customize';
       args={idempotency:input.requestId,expected_revision:input.revision,card:input.instanceId,heading:input.rotation,paint:input.paint};

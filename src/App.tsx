@@ -619,7 +619,7 @@ function WorldScreen({ game }: { game: GameState }) {
             <button type="button" className="text-button browse" onClick={() => navigate('cards')}>
               {t(lang, 'Open collection', 'เปิดคอลเลกชัน')} <ArrowRight size={17} />
             </button>
-            {mode === 'demo' && (
+            {(mode === 'demo' || mode === 'cloud-sandbox') && (
               <button type="button" className="text-button browse" onClick={() => navigate('travel')}>
                 <Landmark size={18} />
                 {t(lang, 'Chiang Mai passport', 'สมุดเดินทางเชียงใหม่')}
@@ -661,7 +661,7 @@ function Collection({ game }: { game: GameState }) {
           <button type="button" aria-pressed={view === 'all'} onClick={() => { playSound('ui_switch'); setView('all'); }}>
             {t(lang, 'All cards', 'การ์ดทั้งหมด')}
           </button>
-          {mode === 'demo' && (
+          {(mode === 'demo' || mode === 'cloud-sandbox') && (
             <button type="button" aria-pressed={view === 'shop'} onClick={() => { playSound('ui_switch'); setView('shop'); }}>
               {t(lang, 'Shop & upgrades', 'ร้านและอัปเกรด')}
             </button>
@@ -692,8 +692,8 @@ function Collection({ game }: { game: GameState }) {
             </ul>
           </section>
         </>
-      ) : view === 'shop' && mode === 'demo' ? (
-        <DemoCardActions game={game} onPreview={openPreview} />
+      ) : view === 'shop' && (mode === 'demo' || mode === 'cloud-sandbox') ? (
+        <DemoCardActions game={game} onPreview={openPreview} cloud={mode === 'cloud-sandbox'} />
       ) : (
         <div className="card-list collection-list preview-card-list">
           {(Object.keys(catalog) as CardId[]).map(id => {
@@ -1298,15 +1298,19 @@ export default function App() {
   }, [loaded, mode, session, navigate]);
 
   useEffect(() => {
-    if (!loaded || mode !== 'demo' || screen !== 'notifications') return;
+    if (!loaded || screen !== 'notifications') return;
     const controller = new AbortController();
     async function refreshNotifications() {
       const previous = useGame.getState();
       if (previous.busy || document.hidden) return;
       try {
-        const response = await fetch('/api/state', { signal: controller.signal });
-        if (!response.ok) return;
-        const { state } = (await response.json()) as { state: GameState };
+        let state:GameState;
+        if(mode==='cloud-sandbox') state=(await (await runtime()).cloud!.game('state')).state;
+        else {
+          const response = await fetch('/api/state', { signal: controller.signal });
+          if (!response.ok) return;
+          ({state}=await response.json()) as { state: GameState };
+        }
         const latest = useGame.getState();
         if (!controller.signal.aborted && !latest.busy && latest.state === previous.state && latest.state) {
           useGame.setState({ state: { ...latest.state, notifications: state.notifications } });
@@ -1397,7 +1401,7 @@ export default function App() {
             {sound.muted ? <VolumeX size={20} aria-hidden="true" /> : <Volume2 size={20} aria-hidden="true" />}
           </button>
 
-          {game?.dailyQuests && mode === 'demo' && (
+          {game?.dailyQuests && (mode === 'demo' || mode === 'cloud-sandbox') && (
             <>
               <button
                 type="button"
@@ -1520,12 +1524,12 @@ export default function App() {
                 wasteHistory={game.wasteHistory}
                 openSettings={() => navigate(mode === 'demo' ? 'account' : 'settings')}
               />
-            ) : screen === 'quests' && mode === 'demo' ? (
-              <DailyQuests game={game} />
-            ) : screen === 'notifications' && mode === 'demo' ? (
+            ) : screen === 'quests' && (mode === 'demo' || mode === 'cloud-sandbox') ? (
+              <DailyQuests game={game} cloud={mode === 'cloud-sandbox'} />
+            ) : screen === 'notifications' && (mode === 'demo' || mode === 'cloud-sandbox') ? (
               <NotificationCenter game={game} />
-            ) : screen === 'travel' && mode === 'demo' ? (
-              <DemoTravel game={game} />
+            ) : screen === 'travel' && (mode === 'demo' || mode === 'cloud-sandbox') ? (
+              <DemoTravel game={game} cloud={mode === 'cloud-sandbox'} />
             ) : screen === 'social' && mode === 'demo' ? (
               <DemoSocial game={game} />
             ) : (
